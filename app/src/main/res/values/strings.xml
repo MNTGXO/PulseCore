@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PulseCore</string>
+    <string name="tile_clean_label">Clean RAM</string>
+    <string name="widget_label">PulseCore RAM Guard</string>
+    <string name="accessibility_service_label">PulseCore Auto-Stop Assistant</string>
+    <string name="accessibility_service_description">Optional non-root assistant that automates tapping the system Force Stop confirmation button only when you explicitly start a batch stop queue inside PulseCore. Never reads passwords, messages, or personal content.</string>
+</resources>
