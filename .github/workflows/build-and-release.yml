@@ -1,0 +1,284 @@
+name: Build & Release PulseCore APK
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Release version name (e.g. 1.0.0 — leave empty for auto)'
+        required: false
+        default: ''
+      publish_release:
+        description: 'Publish APK files to GitHub Releases'
+        type: boolean
+        required: false
+        default: true
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    name: Build, Test & Package APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify Android SDK & Accept Licenses
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMGR="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "$SDKMGR" ]]; then
+            echo "Installing Android cmdline-tools..."
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extract
+            mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-tools-extract
+            SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Resolve version metadata
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.version_name }}" ]]; then
+            VERSION_NAME="${{ inputs.version_name }}"
+            TAG_NAME="v${VERSION_NAME#v}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            VERSION_NAME="${TAG_NAME#v}"
+          else
+            VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+            TAG_NAME="v${VERSION_NAME}"
+          fi
+          VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+
+          SHOULD_RELEASE="false"
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            SHOULD_RELEASE="true"
+          elif [[ "${{ github.event_name }}" == "push" && ( "${{ github.ref_name }}" == "Musammiln" || "${{ github.ref_name }}" == "main" || "${{ github.ref_name }}" == "master" ) ]]; then
+            SHOULD_RELEASE="true"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.publish_release }}" == "true" ]]; then
+            SHOULD_RELEASE="true"
+          fi
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Version: ${VERSION_NAME} (code ${VERSION_CODE}) | Tag: ${TAG_NAME} | Release: ${SHOULD_RELEASE}"
+
+      - name: Prepare Release Signing Keystore
+        id: sign
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/pulsecore-release.jks"
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "PULSECORE_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "PULSECORE_KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "PULSECORE_KEY_ALIAS=${KEY_ALIAS:-pulsecore}" >> "$GITHUB_ENV"
+            echo "PULSECORE_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "signing_type=Repository Release Keystore" >> "$GITHUB_OUTPUT"
+          else
+            # Generate an ephemeral signing key so the release APK is always directly installable on Android
+            EPHEMERAL_PASS="pulsecore-ci-release-key"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias pulsecore \
+              -storepass "$EPHEMERAL_PASS" \
+              -keypass "$EPHEMERAL_PASS" \
+              -dname "CN=PulseCore CI, OU=Android, O=MNTGXO, L=Kozhikode, S=Kerala, C=IN"
+            echo "PULSECORE_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "PULSECORE_KEYSTORE_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
+            echo "PULSECORE_KEY_ALIAS=pulsecore" >> "$GITHUB_ENV"
+            echo "PULSECORE_KEY_PASSWORD=${EPHEMERAL_PASS}" >> "$GITHUB_ENV"
+            echo "signing_type=CI Ephemeral Keystore (configure KEYSTORE_BASE64 secret for persistent upgrade signing)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Unit Tests
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! gradle testDebugUnitTest --console=plain 2>&1 | tee /tmp/test.log; then
+            grep -E '^(e: |> Task .* FAILED|.*FAILED|FAILURE:|Caused by:)' /tmp/test.log | head -n 15 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit 1
+          fi
+
+      - name: Build Debug & Signed Release APKs
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! gradle assembleDebug assembleRelease \
+            -PversionName="${{ steps.meta.outputs.version_name }}" \
+            -PversionCode="${{ steps.meta.outputs.version_code }}" \
+            --console=plain 2>&1 | tee /tmp/build.log; then
+            grep -E '^(e: |> Task .* FAILED|ERROR:|FAILURE:|Caused by:)' /tmp/build.log | head -n 15 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit 1
+          fi
+
+      - name: Validate, Rename & Checksum APKs
+        id: package
+        shell: bash
+        run: |
+          OUT_DIR="${RUNNER_TEMP}/pulsecore-dist"
+          mkdir -p "$OUT_DIR"
+
+          VER="${{ steps.meta.outputs.version_name }}"
+          REL_SRC="app/build/outputs/apk/release/app-release.apk"
+          DBG_SRC="app/build/outputs/apk/debug/app-debug.apk"
+
+          if [[ ! -f "$REL_SRC" ]]; then
+            echo "::error::Release APK not found at $REL_SRC"
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+
+          REL_NAME="PulseCore-v${VER}-release.apk"
+          DBG_NAME="PulseCore-v${VER}-debug.apk"
+
+          cp "$REL_SRC" "${OUT_DIR}/${REL_NAME}"
+          cp "$DBG_SRC" "${OUT_DIR}/${DBG_NAME}"
+          cp "scripts/pulsecore_toolkit.sh" "${OUT_DIR}/pulsecore_toolkit.sh"
+
+          (cd "$OUT_DIR" && sha256sum "$REL_NAME" "$DBG_NAME" pulsecore_toolkit.sh > SHA256SUMS.txt)
+
+          REL_SIZE="$(du -h "${OUT_DIR}/${REL_NAME}" | cut -f1)"
+          DBG_SIZE="$(du -h "${OUT_DIR}/${DBG_NAME}" | cut -f1)"
+
+          echo "dist_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+          echo "release_apk=${REL_NAME}" >> "$GITHUB_OUTPUT"
+          echo "debug_apk=${DBG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "release_size=${REL_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "debug_size=${DBG_SIZE}" >> "$GITHUB_OUTPUT"
+
+          # Verify signature using apksigner if available
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -n "$APKSIGNER" ]]; then
+            "$APKSIGNER" verify --print-certs "${OUT_DIR}/${REL_NAME}"
+          fi
+
+          {
+            echo "## PulseCore APK Build Summary"
+            echo ""
+            echo "| Artifact | File | Size |"
+            echo "|---|---|---|"
+            echo "| **Release APK (Recommended)** | \`${REL_NAME}\` | ${REL_SIZE} |"
+            echo "| **Debug APK** | \`${DBG_NAME}\` | ${DBG_SIZE} |"
+            echo "| **Companion ADB/Root Script** | \`pulsecore_toolkit.sh\` | CLI |"
+            echo ""
+            echo "- **Version:** \`v${VER}\` (versionCode \`${{ steps.meta.outputs.version_code }}\`)"
+            echo "- **Signing:** ${{ steps.sign.outputs.signing_type }}"
+            echo "- **SHA-256 Checksums:**"
+            echo '```'
+            cat "${OUT_DIR}/SHA256SUMS.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Downloadable Release APK Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: PulseCore-v${{ steps.meta.outputs.version_name }}-release-apk
+          path: |
+            ${{ steps.package.outputs.dist_dir }}/${{ steps.package.outputs.release_apk }}
+            ${{ steps.package.outputs.dist_dir }}/SHA256SUMS.txt
+          retention-days: 90
+
+      - name: Upload Downloadable Debug APK Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: PulseCore-v${{ steps.meta.outputs.version_name }}-debug-apk
+          path: |
+            ${{ steps.package.outputs.dist_dir }}/${{ steps.package.outputs.debug_apk }}
+            ${{ steps.package.outputs.dist_dir }}/pulsecore_toolkit.sh
+          retention-days: 30
+
+      - name: Upload Unit Test Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Publish GitHub Release with APK Files
+        if: steps.meta.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: PulseCore ${{ steps.meta.outputs.tag_name }}
+          prerelease: ${{ inputs.prerelease || false }}
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            ## PulseCore ${{ steps.meta.outputs.tag_name }} — Android System Control & RAM Engine
+
+            ### Downloads
+            - **`${{ steps.package.outputs.release_apk }}`** (${{ steps.package.outputs.release_size }}) — R8-minified, signed, directly installable on Android 8.0+ (API 26–35)
+            - **`${{ steps.package.outputs.debug_apk }}`** (${{ steps.package.outputs.debug_size }}) — Debug build (side-by-side installable)
+            - **`pulsecore_toolkit.sh`** — Companion ADB / Root / Termux CLI toolkit
+            - **`SHA256SUMS.txt`** — File integrity verification checksums
+
+            ### Highlights
+            - **Honest 3-Tier RAM Engine**: Automatic Standard Android API, Optional Non-Root Assistive Batch Auto-Stop (Accessibility), and Full Root Kernel (`su`) modes
+            - **Predictive OOM Horizon (OLS Linear Regression)**: Live memory burn rate (`MB/min`), R² trend confidence, volatility & LMK countdown
+            - **Memory Constellation**: Interactive 2D gravity bubble visualization of top RAM consumers
+            - **Time-Travel Snapshot Diff & Leak Detector**: Compare memory states and catch monotonic leaks across 3+ snapshots
+            - **System Autopilot & Surge Profiles**: Zero-code reactive automation matrix + Gaming, Camera, Endurance & Balanced profiles
+            - **Zombie Resurrection Radar**: Catches apps that silently auto-restart after being stopped
+            - **PulseScore Real Micro-Benchmark**: RAM copy bandwidth, multi-core CPU, flash I/O & GC pause latency
+            - **Full System Control**: Per-core CPU frequency equalizer & governor switcher, Storage deep scanner (junk/large/duplicates), Battery wattage/thermals/Doze, Network live speeds & TCP ping, Live Hardware Sensors, Interactive Root/Shell Terminal, Floating HUD, Quick Settings Tile & Home Screen Widget
+
+            > **Signing note:** ${{ steps.sign.outputs.signing_type }}
+          files: |
+            ${{ steps.package.outputs.dist_dir }}/${{ steps.package.outputs.release_apk }}
+            ${{ steps.package.outputs.dist_dir }}/${{ steps.package.outputs.debug_apk }}
+            ${{ steps.package.outputs.dist_dir }}/pulsecore_toolkit.sh
+            ${{ steps.package.outputs.dist_dir }}/SHA256SUMS.txt
