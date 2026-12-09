@@ -54,6 +54,7 @@ import com.mntgxo.pulsecore.ui.screens.DashboardScreen
 import com.mntgxo.pulsecore.ui.screens.PulseLabScreen
 import com.mntgxo.pulsecore.ui.screens.SettingsScreen
 import com.mntgxo.pulsecore.ui.screens.SystemScreen
+import com.mntgxo.pulsecore.ui.theme.PulseCoreTheme
 import com.mntgxo.pulsecore.ui.theme.LocalPulseColors
 import com.mntgxo.pulsecore.ui.viewmodel.PulseViewModel
 
