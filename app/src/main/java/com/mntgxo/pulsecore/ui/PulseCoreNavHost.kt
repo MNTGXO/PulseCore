@@ -1,5 +1,230 @@
 package com.mntgxo.pulsecore.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import com.mntgxo.pulsecore.ui.theme.PulseCoreTheme
+
+@Composable
+fun DashboardScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel,
+    onNavigateApps: () -> Unit,
+    onNavigateSystem: () -> Unit,
+    onNavigateLab: () -> Unit,
+    onNavigateSettings: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Dashboard content implementation
+    }
+}
+
+@Composable
+fun AppsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Apps screen content
+    }
+}
+
+@Composable
+fun SystemScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // System screen content
+    }
+}
+
+@Composable
+fun PulseLabScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Pulse Lab screen content
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel,
+    onBack: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Settings screen content
+    }
+    viewModel: PulseCoreViewModel,
+    onNavigateApps: () -> Unit,
+    onNavigateSystem: () -> Unit,
+    onNavigateLab: () -> Unit,
+    onNavigateSettings: () -> Unit
+) {
+    // TODO: Implement dashboard UI
+    Text("Dashboard Screen")
+}
+
+@Composable
+fun AppsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // TODO: Implement apps UI 
+    Text("Apps Screen")
+}
+
+@Composable 
+fun SystemScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // TODO: Implement system UI
+    Text("System Screen")
+}
+
+@Composable
+fun PulseLabScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // TODO: Implement lab UI
+    Text("Pulse Lab Screen")
+}
+
+@Composable
+fun SettingsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel,
+    onBack: () -> Unit
+) {
+    // TODO: Implement settings UI
+    Text("Settings Screen")
+}
+    viewModel: PulseCoreViewModel,
+    onNavigateApps: () -> Unit,
+    onNavigateSystem: () -> Unit,
+    onNavigateLab: () -> Unit,
+    onNavigateSettings: () -> Unit
+) {
+    // Dashboard UI implementation
+}
+
+@Composable
+fun AppsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // Apps UI implementation
+}
+
+@Composable
+fun SystemScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // System UI implementation
+}
+
+@Composable
+fun PulseLabScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // Pulse Lab UI implementation
+}
+
+@Composable
+fun SettingsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel,
+    onBack: () -> Unit
+) {
+    // Settings UI implementation
+}
+    viewModel: PulseCoreViewModel,
+    onNavigateApps: () -> Unit,
+    onNavigateSystem: () -> Unit, 
+    onNavigateLab: () -> Unit,
+    onNavigateSettings: () -> Unit
+) {
+    // TODO: Implement dashboard UI
+}
+
+@Composable
+fun AppsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // TODO: Implement apps UI  
+}
+
+@Composable 
+fun SystemScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel
+) {
+    // TODO: Implement system UI
+}
+
+@Composable
+fun PulseLabScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel  
+) {
+    // TODO: Implement lab UI
+}
+
+@Composable
+fun SettingsScreen(
+    state: PulseCoreState,
+    viewModel: PulseCoreViewModel,
+    onBack: () -> Unit
+) {
+    // TODO: Implement settings UI
+}
+    modifier: Modifier = Modifier
+) {
+    // Dashboard UI implementation
+}
+
+@Composable
+fun AppsScreen(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    // Apps UI implementation
+}
+
+@Composable
+fun SystemScreen(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    // System UI implementation
+}
+
+@Composable
+fun PulseLabScreen(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    // PulseLab UI implementation
+}
+
+@Composable
+fun SettingsScreen(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    // Settings UI implementation
+}
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
