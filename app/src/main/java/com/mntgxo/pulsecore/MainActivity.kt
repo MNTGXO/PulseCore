@@ -9,7 +9,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mntgxo.pulsecore.ui.PulseCoreNavHost
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.mntgxo.pulsecore.ui.theme.PulseCoreTheme
 import com.mntgxo.pulsecore.ui.viewmodel.PulseViewModel
 
@@ -27,7 +31,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             PulseCoreTheme(themeMode = state.prefs.themeMode) {
-                PulseCoreNavHost(viewModel = viewModel)
+                val navController = rememberNavController()
+                NavHost(navController = navController, startDestination = "main") {
+                    composable("main") { /* Your main screen content */ }
+                }
             }
         }
     }
